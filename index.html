@@ -215,6 +215,11 @@
       </ol>
     </div>
 
+    <div class="aviso-conexion" id="avisoNoAutorizado" hidden>
+      <strong>Este sitio no está autorizado para usar el agente de esta computadora.</strong>
+      <p style="margin:8px 0 0">El agente solo atiende a los sitios incluidos en su versión. Para usarlo desde aquí se necesita una versión del agente que lo autorice.</p>
+    </div>
+
     <details>
       <summary>Dirección del agente</summary>
       <label for="urlAgente">WebSocket</label>
@@ -309,6 +314,7 @@
       intentos = 0
       insignia($("chipConexion"), "Agente conectado", "ok")
       $("avisoConexion").hidden = true
+      $("avisoNoAutorizado").hidden = true
       enviar({ accion: "suscribirPeso" })
       enviar({ accion: "estado" })
       clearInterval(temporizadorEstado)
@@ -328,15 +334,23 @@
       pintarLectura()
     }
 
-    socket.onclose = () => {
+    socket.onclose = (evento) => {
       if (ws !== socket) return
       ws = null
       clearInterval(temporizadorEstado)
       estadoBalanza = null
-      insignia($("chipConexion"), "Agente sin conexión", "error")
-      $("avisoConexion").hidden = false
+      // 4403: el agente está corriendo pero este sitio no está en su lista de autorizados
+      const noAutorizado = evento.code === 4403
+      insignia($("chipConexion"), noAutorizado ? "Sitio no autorizado" : "Agente sin conexión", "error")
+      $("avisoConexion").hidden = noAutorizado
+      $("avisoNoAutorizado").hidden = !noAutorizado
       pintarLectura()
-      programarReconexion()
+      if (noAutorizado) {
+        // No tiene sentido insistir: reintenta cada 30 s por si se instala una versión que lo autorice
+        temporizadorReconexion = setTimeout(conectar, 30000)
+      } else {
+        programarReconexion()
+      }
     }
 
     socket.onerror = () => socket.close()
