@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#479BD7">
+<title>ICO — Prueba de balanza</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<!--
+  Página de prueba de la conexión navegador → agente local → balanza.
+  Es un solo archivo, sin dependencias: se puede publicar en cualquier hosting estático (GitHub Pages) o abrir desde
+  el propio agente en http://localhost:9010/prueba/. Habla con el agente por el mismo WebSocket que usa el sistema.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  /* Sin internet (abierta desde el agente) se usa la copia local de la fuente */
+  @font-face {
+    font-family: "Outfit Variable";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("fuentes/Outfit-Variable.ttf") format("truetype-variations");
+  }
+
+  :root {
+    --bg: #F4F8FA;
+    --bg-subtle: #EBF1F5;
+    --bg-muted: #DFE9EF;
+    --bg-surface: #FFFFFF;
+    --fg: #10435B;
+    --fg-muted: #325166;
+    --fg-subtle: #45677C;
+    --border: #D4E1E8;
+    --border-emphasized: #B4C9D4;
+    --primary-solid: #2A7AB4;
+    --primary-contrast: #FFFFFF;
+    --primary-fg: #1F618F;
+    --primary-subtle: #EEF6FC;
+    --accent-solid: #6F9A2F;
+    --accent-fg: #4F7021;
+    --accent-subtle: #F4F9E8;
+    --accent-emphasized: #CFE49F;
+    --alerta-fg: #B42318;
+    --alerta-subtle: #FEF3F2;
+    --alerta-emphasized: #FECDCA;
+    --aviso-fg: #B54708;
+    --aviso-subtle: #FFFAEB;
+    --aviso-emphasized: #FEDF89;
+    --l2: 0.875rem;
+    --l3: 1.25rem;
+    --sombra-xs: 0 1px 2px rgba(16, 67, 91, 0.08);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0A1820;
+      --bg-subtle: #10222D;
+      --bg-muted: #16303E;
+      --bg-surface: #142A37;
+      --fg: #E3EEF4;
+      --fg-muted: #A8C2D2;
+      --fg-subtle: #7FA0B4;
+      --border: #29475A;
+      --border-emphasized: #35566B;
+      --primary-solid: #63ADDF;
+      --primary-contrast: #0B2536;
+      --primary-fg: #8AC3E8;
+      --primary-subtle: #0B2536;
+      --accent-solid: #9CC35A;
+      --accent-fg: #B4D470;
+      --accent-subtle: #19250A;
+      --accent-emphasized: #3D561B;
+      --alerta-fg: #FDA29B;
+      --alerta-subtle: #2A1210;
+      --alerta-emphasized: #55201C;
+      --aviso-fg: #FEC84B;
+      --aviso-subtle: #2A1D08;
+      --aviso-emphasized: #573B0E;
+      --sombra-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0; min-height: 100vh;
+    background: var(--bg); color: var(--fg);
+    font-family: "Outfit", "Outfit Variable", "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 12px clamp(16px, 4vw, 32px);
+    background: var(--bg-surface); border-bottom: 1px solid var(--border);
+  }
+  header svg { height: 32px; display: block; }
+  .titulo { font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+  .conexion { margin-left: auto; }
+
+  main {
+    display: grid; gap: 24px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    max-width: 80rem; margin: 0 auto; padding: 24px clamp(16px, 4vw, 32px) 48px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--l3); box-shadow: var(--sombra-xs);
+    padding: clamp(20px, 3vw, 32px);
+  }
+  .panel h2 { margin: 0 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .subtitulo { margin: 0 0 20px; color: var(--fg-muted); font-size: 15px; }
+
+  .insignia {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 14px; border-radius: 9999px; font-size: 14px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg-muted); color: var(--fg-muted);
+  }
+  .insignia::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .insignia.ok { background: var(--accent-subtle); color: var(--accent-fg); border-color: var(--accent-emphasized); }
+  .insignia.error { background: var(--alerta-subtle); color: var(--alerta-fg); border-color: var(--alerta-emphasized); }
+  .insignia.aviso { background: var(--aviso-subtle); color: var(--aviso-fg); border-color: var(--aviso-emphasized); }
+
+  .visor {
+    display: grid; place-items: center; text-align: center; gap: 12px;
+    padding: clamp(28px, 5vw, 56px) 16px;
+    background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--l3);
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .visor.estable { background: var(--accent-subtle); border-color: var(--accent-emphasized); }
+  .lectura { display: flex; align-items: baseline; gap: 14px; }
+  .peso { font-size: clamp(64px, 13vw, 140px); font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+  .peso.apagado { color: var(--fg-subtle); }
+  .unidad { font-size: clamp(22px, 3vw, 32px); font-weight: 600; color: var(--fg-muted); }
+  .estados { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+  .acciones { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+  button {
+    padding: 14px 28px; font-size: 17px; font-weight: 600; font-family: inherit;
+    border-radius: 9999px; border: 1px solid transparent; cursor: pointer;
+  }
+  .primario { background: var(--primary-solid); color: var(--primary-contrast); }
+  .primario:hover:not(:disabled) { filter: brightness(1.08); }
+  .contorno { background: transparent; color: var(--fg); border-color: var(--border-emphasized); }
+  .contorno:hover:not(:disabled) { background: var(--bg-muted); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-solid); outline-offset: 2px; }
+
+  .ayuda { color: var(--fg-muted); font-size: 14px; margin: 12px 0 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  th { text-align: left; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); padding: 0 0 8px; }
+  td { padding: 10px 0; border-top: 1px solid var(--border); }
+  td.num, th.num { text-align: right; }
+  .vacio { color: var(--fg-subtle); font-style: italic; padding: 12px 0; }
+  .total { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 2px solid var(--border-emphasized); font-weight: 700; font-size: 18px; }
+
+  .aviso-conexion {
+    margin-top: 20px; padding: 16px 18px; border-radius: var(--l2);
+    background: var(--aviso-subtle); color: var(--aviso-fg); border: 1px solid var(--aviso-emphasized);
+    font-size: 15px; line-height: 1.5;
+  }
+  .aviso-conexion ol { margin: 8px 0 0; padding-left: 20px; }
+  .aviso-conexion a { color: inherit; font-weight: 600; }
+
+  details { margin-top: 20px; }
+  summary { cursor: pointer; color: var(--primary-fg); font-weight: 600; font-size: 15px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+  input {
+    width: 100%; padding: 11px 12px; font-size: 16px; font-family: ui-monospace, Consolas, monospace;
+    color: var(--fg); background: var(--bg-surface); border: 1px solid var(--border-emphasized); border-radius: var(--l2);
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="176 292 647 335" role="img" aria-label="ICO Food Service">
+    <path fill="#479BD7" fill-rule="evenodd" d="M431.00,619.50 L416.00,619.50 L415.00,618.50 L398.00,617.50 L374.00,610.50 L353.00,599.50 L336.00,586.50 L324.50,575.00 L312.50,559.00 L301.50,535.00 L296.50,514.00 L296.50,507.00 L295.50,506.00 L295.50,474.00 L296.50,473.00 L296.50,466.00 L297.50,465.00 L298.50,456.00 L303.50,440.00 L312.50,422.00 L322.50,408.00 L338.00,392.50 L359.00,377.50 L375.00,369.50 L390.00,364.50 L403.00,361.50 L418.00,360.50 L419.00,359.50 L451.00,360.50 L452.00,361.50 L463.00,362.50 L480.00,367.50 L504.00,379.50 L520.00,391.50 L527.50,399.00 L496.00,437.50 L478.00,423.50 L455.00,412.50 L442.00,409.50 L429.00,408.50 L428.00,409.50 L417.00,409.50 L401.00,413.50 L388.00,419.50 L374.00,429.50 L362.50,442.00 L353.50,458.00 L348.50,478.00 L348.50,498.00 L353.50,518.00 L358.50,529.00 L368.50,543.00 L381.00,554.50 L390.00,560.50 L410.00,568.50 L420.00,569.50 L421.00,570.50 L441.00,570.50 L442.00,569.50 L447.00,569.50 L458.00,566.50 L471.00,560.50 L488.00,548.50 L498.00,538.50 L529.50,572.00 L521.00,581.50 L506.00,593.50 L495.00,600.50 L479.00,608.50 L458.00,615.50 L454.00,615.50 L449.00,617.50 L443.00,617.50 L442.00,618.50 L432.00,618.50 L431.00,619.50 Z M690.00,619.50 L664.00,618.50 L663.00,617.50 L656.00,617.50 L640.00,613.50 L618.00,604.50 L596.00,589.50 L579.50,573.00 L565.50,553.00 L555.50,530.00 L555.50,527.00 L552.50,519.00 L551.50,507.00 L550.50,506.00 L550.50,488.00 L549.50,487.00 L550.50,486.00 L550.50,472.00 L551.50,471.00 L551.50,466.00 L552.50,465.00 L554.50,452.00 L559.50,438.00 L566.50,424.00 L578.50,407.00 L597.00,388.50 L616.00,375.50 L639.00,365.50 L642.00,365.50 L650.00,362.50 L655.00,362.50 L661.00,360.50 L671.00,360.50 L672.00,359.50 L694.00,359.50 L695.00,360.50 L703.00,360.50 L704.00,361.50 L710.00,361.50 L723.00,364.50 L746.00,373.50 L762.00,383.50 L773.00,392.50 L783.50,403.00 L791.50,413.00 L805.50,437.00 L812.50,459.00 L813.50,469.00 L814.50,470.00 L814.50,479.00 L815.50,480.00 L814.50,508.00 L813.50,509.00 L813.50,515.00 L809.50,531.00 L803.50,546.00 L797.50,557.00 L787.50,571.00 L779.50,580.00 L763.00,594.50 L751.00,602.50 L739.00,608.50 L714.00,616.50 L709.00,616.50 L702.00,618.50 L691.00,618.50 L690.00,619.50 Z M693.50,571.00 L708.00,568.50 L724.00,561.50 L735.00,553.50 L746.50,541.00 L753.50,530.00 L760.50,510.00 L761.50,496.00 L762.50,495.00 L761.50,475.00 L760.50,474.00 L760.50,469.00 L758.50,461.00 L751.50,445.00 L744.50,435.00 L734.00,424.50 L726.00,418.50 L719.00,414.50 L701.00,408.50 L696.00,408.50 L695.00,407.50 L670.00,407.50 L651.00,412.50 L641.00,417.50 L630.00,425.50 L618.50,438.00 L608.50,456.00 L604.50,470.00 L604.50,476.00 L603.50,477.00 L603.50,503.00 L609.50,525.00 L614.50,535.00 L619.50,542.00 L634.00,556.50 L647.00,564.50 L661.00,569.50 L671.00,570.50 L672.00,571.50 L693.50,571.00 Z M253.00,615.50 L200.50,615.00 L200.00,424.50 L212.00,428.50 L230.00,429.50 L242.00,426.50 L252.00,421.50 L253.50,422.00 L253.00,615.50 Z"/>
+    <path fill="#8CBF3E" fill-rule="evenodd" d="M231.00,415.50 L216.00,415.50 L212.00,414.50 L204.00,411.50 L202.50,410.00 L202.50,407.00 L209.50,392.00 L216.50,382.00 L246.50,351.00 L242.00,351.50 L233.00,356.50 L218.00,367.50 L201.50,385.00 L195.50,395.00 L193.00,401.50 L189.50,399.00 L185.50,391.00 L184.50,375.00 L185.50,374.00 L186.50,364.00 L193.50,350.00 L207.00,335.50 L224.00,326.50 L267.00,309.50 L280.00,300.50 L281.50,302.00 L282.50,322.00 L283.50,323.00 L283.50,340.00 L282.50,341.00 L281.50,356.00 L275.50,375.00 L271.50,383.00 L264.50,393.00 L252.00,405.50 L238.00,413.50 L231.00,415.50 Z"/>
+  </svg>
+  <span class="titulo">Prueba de balanza</span>
+  <span class="insignia conexion" id="chipConexion">Conectando…</span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Pesaje</h2>
+    <p class="subtitulo">Peso que llega desde la balanza de esta estación</p>
+
+    <div class="visor" id="visor">
+      <div class="lectura">
+        <span class="peso apagado" id="peso">—.———</span>
+        <span class="unidad">kg</span>
+      </div>
+      <div class="estados">
+        <span class="insignia" id="chipBalanza">Balanza: —</span>
+        <span class="insignia" id="chipEstable">—</span>
+      </div>
+    </div>
+
+    <div class="acciones">
+      <button type="button" class="primario" id="botonCapturar" disabled>Capturar peso</button>
+      <button type="button" class="contorno" id="botonImprimir" disabled>Imprimir etiqueta de prueba</button>
+    </div>
+    <p class="ayuda" id="ayudaCaptura">Se captura cuando el peso está estable.</p>
+
+    <div class="aviso-conexion" id="avisoConexion" hidden>
+      <strong>No se encuentra el agente de estación en este equipo.</strong>
+      <ol>
+        <li>Abra el agente de estación (IcoLogistica.HardwareAgent) en esta computadora.</li>
+        <li>Compruebe que responde en <a href="http://localhost:9010" target="_blank" rel="noopener">http://localhost:9010</a>.</li>
+        <li>Si el navegador pregunta por acceso a dispositivos de la red local, permítalo.</li>
+      </ol>
+    </div>
+
+    <details>
+      <summary>Dirección del agente</summary>
+      <label for="urlAgente">WebSocket</label>
+      <input id="urlAgente" spellcheck="false">
+    </details>
+  </section>
+
+  <section class="panel">
+    <h2>Pesadas capturadas</h2>
+    <p class="subtitulo">Solo en esta página; no se guardan</p>
+    <table>
+      <thead><tr><th>#</th><th>Hora</th><th class="num">Peso (kg)</th></tr></thead>
+      <tbody id="capturas"></tbody>
+    </table>
+    <p class="vacio" id="sinCapturas">Todavía no hay pesadas.</p>
+    <div class="total" id="total" hidden><span>Total</span><span id="totalKg">0.000 kg</span></div>
+    <div class="acciones">
+      <button type="button" class="contorno" id="botonLimpiar">Limpiar</button>
+    </div>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id)
+  const URL_POR_DEFECTO = "ws://localhost:9010/ws"
+  const ESTADOS = {
+    Simulada: ["Balanza simulada", "ok"],
+    Conectada: ["Balanza conectada", "ok"],
+    SinDatos: ["Sin datos de la balanza", "error"],
+    TramaNoReconocida: ["Peso no reconocido", "aviso"],
+    Detectando: ["Detectando balanza…", "aviso"],
+    Error: ["Puerto de la balanza sin abrir", "error"],
+  }
+
+  let ws = null
+  let intentos = 0
+  let temporizadorReconexion
+  let temporizadorEstado
+  let ultimoPeso = null
+  let estadoBalanza = null
+  const capturas = []
+
+  const urlAgente = () => localStorage.getItem("ico.prueba.urlAgente") || URL_POR_DEFECTO
+  $("urlAgente").value = urlAgente()
+  $("urlAgente").addEventListener("change", () => {
+    const valor = $("urlAgente").value.trim()
+    localStorage.setItem("ico.prueba.urlAgente", valor || URL_POR_DEFECTO)
+    ws?.close()
+  })
+
+  const insignia = (elemento, texto, clase) => {
+    elemento.textContent = texto
+    elemento.className = `insignia ${clase ?? ""} ${elemento.id === "chipConexion" ? "conexion" : ""}`
+  }
+
+  const balanzaLista = () => estadoBalanza === "Conectada" || estadoBalanza === "Simulada"
+
+  const pintarLectura = () => {
+    const conectado = ws?.readyState === WebSocket.OPEN
+    const valido = conectado && ultimoPeso && balanzaLista()
+    const estable = valido && ultimoPeso.estable
+
+    $("peso").textContent = ultimoPeso ? Number(ultimoPeso.valor).toFixed(3) : "—.———"
+    $("peso").classList.toggle("apagado", !valido)
+    $("visor").classList.toggle("estable", Boolean(estable))
+    insignia($("chipEstable"), !valido ? "Sin lectura" : estable ? "Estable" : "En movimiento", !valido ? "" : estable ? "ok" : "aviso")
+
+    const [texto, clase] = ESTADOS[estadoBalanza] ?? ["Balanza: —", ""]
+    insignia($("chipBalanza"), conectado ? texto : "Balanza: —", conectado ? clase : "")
+
+    $("botonCapturar").disabled = !estable || Number(ultimoPeso.valor) <= 0
+    $("botonImprimir").disabled = !conectado
+  }
+
+  const enviar = (mensaje) => {
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(mensaje))
+  }
+
+  const conectar = () => {
+    clearTimeout(temporizadorReconexion)
+    insignia($("chipConexion"), "Conectando…", "aviso")
+
+    let socket
+    try {
+      socket = new WebSocket(urlAgente())
+    } catch {
+      programarReconexion()
+      return
+    }
+    ws = socket
+
+    socket.onopen = () => {
+      intentos = 0
+      insignia($("chipConexion"), "Agente conectado", "ok")
+      $("avisoConexion").hidden = true
+      enviar({ accion: "suscribirPeso" })
+      enviar({ accion: "estado" })
+      clearInterval(temporizadorEstado)
+      temporizadorEstado = setInterval(() => enviar({ accion: "estado" }), 1500)
+      pintarLectura()
+    }
+
+    socket.onmessage = (evento) => {
+      let mensaje
+      try {
+        mensaje = JSON.parse(evento.data)
+      } catch {
+        return
+      }
+      if (mensaje.tipo === "peso") ultimoPeso = { valor: mensaje.valor, estable: mensaje.estable }
+      if (mensaje.tipo === "estado") estadoBalanza = mensaje.balanza
+      if (mensaje.tipo === "impresion") {
+        $("ayudaCaptura").textContent = mensaje.ok ? "Etiqueta enviada a la impresora." : `No se imprimió: ${mensaje.error ?? "error desconocido"}`
+      }
+      pintarLectura()
+    }
+
+    socket.onclose = () => {
+      if (ws !== socket) return
+      ws = null
+      clearInterval(temporizadorEstado)
+      estadoBalanza = null
+      insignia($("chipConexion"), "Agente sin conexión", "error")
+      $("avisoConexion").hidden = false
+      pintarLectura()
+      programarReconexion()
+    }
+
+    socket.onerror = () => socket.close()
+  }
+
+  const programarReconexion = () => {
+    const espera = Math.min(1000 * 2 ** intentos, 10000)
+    intentos += 1
+    temporizadorReconexion = setTimeout(conectar, espera)
+  }
+
+  const pintarCapturas = () => {
+    const cuerpo = $("capturas")
+    cuerpo.innerHTML = ""
+    capturas.forEach((captura, i) => {
+      const fila = document.createElement("tr")
+      fila.innerHTML = `<td>${i + 1}</td><td>${captura.hora}</td><td class="num">${captura.peso.toFixed(3)}</td>`
+      cuerpo.appendChild(fila)
+    })
+    const total = capturas.reduce((suma, x) => suma + x.peso, 0)
+    $("sinCapturas").hidden = capturas.length > 0
+    $("total").hidden = capturas.length === 0
+    $("totalKg").textContent = `${total.toFixed(3)} kg`
+  }
+
+  $("botonCapturar").addEventListener("click", () => {
+    if (!ultimoPeso?.estable) return
+    capturas.push({ peso: Number(ultimoPeso.valor), hora: new Date().toLocaleTimeString("es-PE") })
+    $("ayudaCaptura").textContent = `Capturado ${Number(ultimoPeso.valor).toFixed(3)} kg.`
+    pintarCapturas()
+  })
+
+  $("botonImprimir").addEventListener("click", () => {
+    const peso = ultimoPeso ? Number(ultimoPeso.valor).toFixed(3) : "0.000"
+    const zpl = `^XA^CI28^PW600^LL400^FO40,60^A0N,40,40^FDICO - Prueba de balanza^FS^FO40,140^A0N,90,90^FD${peso} kg^FS^FO40,270^A0N,30,30^FD${new Date().toLocaleString("es-PE")}^FS^XZ`
+    enviar({ accion: "imprimir", zpl })
+    $("ayudaCaptura").textContent = "Enviando etiqueta…"
+  })
+
+  $("botonLimpiar").addEventListener("click", () => {
+    capturas.length = 0
+    pintarCapturas()
+  })
+
+  pintarCapturas()
+  pintarLectura()
+  conectar()
+</script>
+</body>
+</html>
