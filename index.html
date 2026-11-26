@@ -203,7 +203,6 @@
 
     <div class="acciones">
       <button type="button" class="primario" id="botonCapturar" disabled>Capturar peso</button>
-      <button type="button" class="contorno" id="botonImprimir" disabled>Imprimir etiqueta de prueba</button>
     </div>
     <p class="ayuda" id="ayudaCaptura">Se captura cuando el peso está estable.</p>
 
@@ -287,7 +286,6 @@
     insignia($("chipBalanza"), conectado ? texto : "Balanza: —", conectado ? clase : "")
 
     $("botonCapturar").disabled = !estable || Number(ultimoPeso.valor) <= 0
-    $("botonImprimir").disabled = !conectado
   }
 
   const enviar = (mensaje) => {
@@ -327,9 +325,6 @@
       }
       if (mensaje.tipo === "peso") ultimoPeso = { valor: mensaje.valor, estable: mensaje.estable }
       if (mensaje.tipo === "estado") estadoBalanza = mensaje.balanza
-      if (mensaje.tipo === "impresion") {
-        $("ayudaCaptura").textContent = mensaje.ok ? "Etiqueta enviada a la impresora." : `No se imprimió: ${mensaje.error ?? "error desconocido"}`
-      }
       pintarLectura()
     }
 
@@ -372,13 +367,6 @@
     capturas.push({ peso: Number(ultimoPeso.valor), hora: new Date().toLocaleTimeString("es-PE") })
     $("ayudaCaptura").textContent = `Capturado ${Number(ultimoPeso.valor).toFixed(3)} kg.`
     pintarCapturas()
-  })
-
-  $("botonImprimir").addEventListener("click", () => {
-    const peso = ultimoPeso ? Number(ultimoPeso.valor).toFixed(3) : "0.000"
-    const zpl = `^XA^CI28^PW600^LL400^FO40,60^A0N,40,40^FDICO - Prueba de balanza^FS^FO40,140^A0N,90,90^FD${peso} kg^FS^FO40,270^A0N,30,30^FD${new Date().toLocaleString("es-PE")}^FS^XZ`
-    enviar({ accion: "imprimir", zpl })
-    $("ayudaCaptura").textContent = "Enviando etiqueta…"
   })
 
   $("botonLimpiar").addEventListener("click", () => {
